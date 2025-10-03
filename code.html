@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Organic Creamery 3D Traffic Dash</title>
+    <!-- Load Three.js library for 3D rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Load Tone.js library for programmatic audio (SFX and Music) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@400;700&display=swap');
+        
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px;
+            background-color: #3d8a4a; /* Organic Creamery Green background */
+            font-family: 'Inter', sans-serif;
+            color: #333;
+            overflow-x: hidden; /* Prevent horizontal scroll on mobile */
+        }
+
+        .game-title {
+            font-family: 'Luckiest Guy', cursive;
+            color: #ffffe0;
+            font-size: clamp(1.5rem, 5vw, 2.5rem); /* Responsive font size */
+            margin-bottom: 15px;
+            text-shadow: 3px 3px 0 #d81b60;
+        }
+
+        .game-wrapper {
+            /* Wrapper ensures 16:9 ratio is maintained within screen limits */
+            width: 100%;
+            max-width: 800px;
+            position: relative;
+            aspect-ratio: 16 / 9; /* Hard 16:9 ratio for the 3D view */
+            box-shadow: 0 15px 30px rgba(0, 0, 0, 0.4);
+            border: 8px solid #d81b60;
+            border-radius: 12px;
+        }
+        
+        .game-container {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            position: absolute;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .info-panel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: clamp(5px, 2vw, 10px) clamp(10px, 3vw, 20px);
+            background-color: rgba(255, 255, 255, 0.9);
+            color: #3d8a4a; 
+            font-family: 'Luckiest Guy', cursive;
+            font-size: clamp(1rem, 3vw, 1.5rem);
+            z-index: 5;
+        }
+        
+        /* Modal Styles (Shared for Game Over and Ready) */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+
+        .modal-content {
+            background-color: #fff;
+            padding: clamp(20px, 5vw, 40px);
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+            max-width: 90%;
+            z-index: 201; /* Ensure content is above overlay */
+        }
+        
+        .modal-content h2 {
+            font-family: 'Luckiest Guy', cursive;
+            color: #d81b60;
+            font-size: clamp(2.5rem, 8vw, 3.5rem);
+            margin-bottom: 10px;
+        }
+        
+        #readyModal .modal-content h2 {
+            color: #3d8a4a;
+        }
+
+        .restart-button, .control-button {
+            background-color: #3d8a4a;
+            color: white;
+            padding: 12px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: clamp(1rem, 3vw, 1.2rem);
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.1s;
+            margin-top: 15px;
+            font-family: 'Inter', sans-serif;
+            box-shadow: 0 4px #2e6939;
+            user-select: none; /* Disable text selection on touch devices */
+        }
+
+        .restart-button:active, .control-button:active {
+            box-shadow: 0 2px #2e6939;
+            transform: translateY(2px);
+        }
+        
+        /* Layout for controls */
+        .controls-row {
+            display: flex;
+            width: 100%;
+            max-width: 800px;
+            justify-content: space-between;
+            margin-top: 10px;
+        }
+        
+        #pauseButton, .lane-button {
+            width: 30%; 
+            margin-top: 0;
+        }
+        
+        /* Control button sizing for full row distribution */
+        .lane-button {
+            width: 33%;
+        }
+        #pauseButton {
+            width: 33%;
+            background-color: #a81549; /* Darker Raspberry */
+            box-shadow: 0 4px #87113a;
+        }
+        #pauseButton:active {
+             box-shadow: 0 2px #87113a;
+        }
+        
+        .instructions {
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1 class="game-title">Organic Creamery 3D Traffic Dash</h1>
+    
+    <div class="game-wrapper" id="gameWrapper">
+        <div class="game-container" id="gameContainer">
+            <!-- Three.js will inject the canvas here -->
+            <div class="info-panel">
+                <span>Score: <span id="scoreDisplay">0</span></span>
+                <span>Speed: <span id="speedDisplay">0.50</span></span>
+            </div>
+            
+            <!-- Ready to Play Modal (New Start Screen) -->
+            <div class="modal-overlay" id="readyModal">
+                <div class="modal-content">
+                    <h2>Welcome to Organic Creamery Dash!</h2>
+                    <p>Use the arrow keys or screen buttons to switch lanes and deliver organic joy while dodging traffic.</p>
+                    <p>Tap "Ready to Play" to start the game and unlock the ice cream jingle!</p>
+                    <button class="restart-button" onclick="startInitialGame()">Ready to Play</button>
+                </div>
+            </div>
+
+            <div class="game-over-modal modal-overlay" id="gameOverModal">
+                <div class="modal-content">
+                    <h2>Road Rage! Game Over</h2>
+                    <p>Your delivery mission failed. Try to avoid future collisions!</p>
+                    <p>Final Score: <span id="finalScore">0</span></p>
+                    <button class="restart-button" onclick="startGame()">Restart Game</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- On-Screen Controls for Mobile/Touch -->
+    <div class="controls-row">
+        <button class="control-button lane-button" id="leftButton">
+            &#9664; LEFT
+        </button>
+        <button class="control-button" id="pauseButton" onclick="togglePause()">
+            || Pause
+        </button>
+        <button class="control-button lane-button" id="rightButton">
+            RIGHT &#9654;
+        </button>
+    </div>
+
+    <div class="instructions">
+        Use LEFT/RIGHT buttons or arrow keys to drive.
+    </div>
+
+
+    <script>
+        // --- Game Configuration ---
+        const LANE_WIDTH = 5; 
+        const NUM_LANES = 3;
+        const ROAD_DEPTH = 1000; 
+
+        // --- Tone.js Audio Setup ---
+        let audioInitialized = false;
+        let jingleSynth, crashNoise, slideSynth, jingleSequence;
+
+        function initAudio() {
+            if (audioInitialized) {
+                 if (Tone.context && Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                return;
+            }
+            
+            // Start the Tone.js context (required for most browsers)
+            Tone.start();
+
+            // 1. Ice Cream Jingle (Music) - UPDATED FOR A MORE COMPLEX JINGLE
+            const jingleNotes = ["C5", "E5", "G5", "C6", "G5", "E5", "C5", "G4"];
+            const jingleDurations = ["8n", "8n", "8n", "4n", "8n", "8n", "8n", "4n"];
+
+            jingleSynth = new Tone.Synth({
+                oscillator: { type: "square" },
+                envelope: {
+                    attack: 0.05,
+                    decay: 0.1,
+                    sustain: 0.7,
+                    release: 0.5,
+                }
+            }).toDestination();
+            
+            jingleSequence = new Tone.Sequence((time, index) => {
+                jingleSynth.triggerAttackRelease(jingleNotes[index], jingleDurations[index], time);
+            }, [0, 1, 2, 3, 4, 5, 6, 7], "4n").start(0); 
+            
+            jingleSequence.loop = true;
+            jingleSequence.playbackRate = 1.0; 
+
+            // 2. Crash SFX
+            crashNoise = new Tone.NoiseSynth({
+                noise: { type: "brown" }, 
+                envelope: {
+                    attack: 0.001,
+                    decay: 0.5,
+                    sustain: 0,
+                    release: 0.05,
+                    amplitude: 0.8
+                }
+            }).toDestination();
+            
+            // 3. Lane Change SFX
+            slideSynth = new Tone.Synth({
+                oscillator: { type: "sine" },
+                envelope: {
+                    attack: 0.01,
+                    decay: 0.1,
+                    sustain: 0,
+                    release: 0.1
+                }
+            }).toDestination();
+
+            audioInitialized = true;
+        }
+        
+        function startJingle() {
+            if (audioInitialized) {
+                Tone.Transport.bpm.value = 120 * gameSpeed / 0.5;
+                Tone.Transport.start();
+            }
+        }
+
+        function stopJingle() {
+            if (audioInitialized) {
+                Tone.Transport.stop();
+            }
+        }
+
+        function playLaneChangeSfx() {
+            if (audioInitialized) {
+                slideSynth.triggerAttackRelease("C6", "16n");
+            }
+        }
+        
+        function playCrashSfx() {
+            if (audioInitialized) {
+                crashNoise.triggerAttackRelease(1.0);
+            }
+        }
+
+        // --- DOM Elements ---
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const speedDisplay = document.getElementById('speedDisplay');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const readyModal = document.getElementById('readyModal');
+        const pauseButton = document.getElementById('pauseButton');
+        const finalScore = document.getElementById('finalScore');
+        const gameContainer = document.getElementById('gameContainer');
+        const gameWrapper = document.getElementById('gameWrapper');
+        const leftButton = document.getElementById('leftButton');
+        const rightButton = document.getElementById('rightButton');
+
+        // Three.js core components
+        let scene, camera, renderer;
+        let vanMesh, vanHitBox;
+        let traffic = [];
+        let animationFrameId; 
+        let helicopterMesh; 
+        
+        // Game State
+        let gameSpeed = 0.5; 
+        let score = 0;
+        let isGameOver = false;
+        let isPaused = true; 
+        let vanLaneIndex = 1; 
+        let lastTrafficSpawnTime = 0;
+        let trafficSpawnInterval = 1000;
+
+        // Road Scrolling Variables
+        let roadLines = []; 
+        const ROAD_LINE_COUNT = 30; 
+        const LINE_SPACING = 4; 
+
+        // Lane positions (X-coordinates in 3D space)
+        const LANE_POSITIONS = [-LANE_WIDTH, 0, LANE_WIDTH];
+        
+        // --- Full Screen Logic (REMOVED) ---
+        // window.toggleFullScreen function removed to stop the permissions error.
+        
+        // --- Pause/Resume Logic ---
+        window.togglePause = function() {
+            if (isGameOver) return;
+
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseButton.textContent = "▶️ Resume";
+                stopJingle();
+                if (animationFrameId) {
+                    cancelAnimationFrame(animationFrameId);
+                }
+            } else {
+                pauseButton.textContent = "|| Pause";
+                startJingle();
+                animate(performance.now()); // Restart the animation loop
+            }
+        }
+
+        // --- Three.js Functions ---
+        
+        /** Creates a texture canvas for the 'Organic Creamery' logo */
+        function createLogoTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const context = canvas.getContext('2d');
+            
+            context.fillStyle = '#ffffe0'; // Cream body background
+            context.fillRect(0, 0, 128, 128);
+            
+            context.fillStyle = '#3d8a4a'; // Organic Green text
+            context.font = 'bold 30px "Luckiest Guy"';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText('ORGANIC', 64, 45);
+            context.fillText('CREAMERY', 64, 85);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.needsUpdate = true;
+            return texture;
+        }
+        
+        /** Initializes the Three.js scene, camera, and renderer. */
+        function initThree() {
+            try {
+                // 1. Scene
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(0.5, 0.8, 1.0); 
+
+                // 2. Camera (Perspective)
+                const width = gameContainer.clientWidth;
+                const height = gameContainer.clientHeight;
+                camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
+                camera.position.set(0, 4, 6); 
+                camera.lookAt(0, 0, 0); 
+
+                // 3. Renderer
+                const existingCanvas = document.getElementById('gameCanvas');
+                if(existingCanvas) {
+                    gameContainer.removeChild(existingCanvas);
+                }
+                renderer = new THREE.WebGLRenderer({ antialias: true });
+                renderer.setSize(width, height);
+                renderer.domElement.id = 'gameCanvas';
+                gameContainer.appendChild(renderer.domElement);
+
+                // 4. Lighting
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+                scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(5, 10, 5);
+                scene.add(directionalLight);
+                
+                console.log("Three.js initialized successfully.");
+                return true;
+            } catch (error) {
+                console.error("Three.js initialization failed:", error);
+                return false;
+            }
+        }
+
+        /** Handles window resizing to keep the 3D canvas responsive */
+        function handleResize() {
+            const width = gameContainer.clientWidth;
+            const height = gameContainer.clientHeight;
+
+            if (camera && renderer) {
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+                renderer.setSize(width, height);
+            }
+        }
+
+        /** Creates the main van (player) mesh. */
+        function createVan() {
+            const vanW = 1.5;
+            const vanH = 2.0;
+            const vanD = 3.5; 
+            
+            const vanGroup = new THREE.Group();
+
+            const logoTexture = createLogoTexture();
+
+            const bodyMaterial = new THREE.MeshLambertMaterial({ color: 0xffffe0 });
+            const materials = [
+                new THREE.MeshLambertMaterial({ color: 0xffffe0, map: logoTexture }), // Right side (0)
+                new THREE.MeshLambertMaterial({ color: 0xffffe0, map: logoTexture }), // Left side (1)
+                bodyMaterial, // Top (2)
+                bodyMaterial, // Bottom (3)
+                bodyMaterial, // Front (4)
+                bodyMaterial, // Back (5)
+            ];
+
+            // 1. Cargo Box (Main body)
+            const cargoGeometry = new THREE.BoxGeometry(vanW, vanH, 2.5);
+            const cargoMesh = new THREE.Mesh(cargoGeometry, materials);
+            cargoMesh.position.set(0, 0, -0.5);
+            vanGroup.add(cargoMesh);
+
+            // 2. Cab (Front cabin)
+            const cabGeometry = new THREE.BoxGeometry(vanW, 1.5, 1.0);
+            const cabMesh = new THREE.Mesh(cabGeometry, bodyMaterial);
+            cabMesh.position.set(0, -0.25, 1.25);
+            vanGroup.add(cabMesh);
+
+            // 3. Roof/Sign (Organic Green)
+            const roofGeometry = new THREE.BoxGeometry(vanW + 0.1, 0.4, 3.0);
+            const roofMesh = new THREE.Mesh(roofGeometry, new THREE.MeshLambertMaterial({ color: 0x3d8a4a }));
+            roofMesh.position.set(0, vanH / 2, -0.25);
+            vanGroup.add(roofMesh);
+
+            // Wheels (Simple cylinders)
+            const wheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.5, 8);
+            const wheelMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
+            const wheelPositions = [
+                { x: vanW / 2 + 0.1, z: vanD / 2 - 0.5 },
+                { x: -(vanW / 2 + 0.1), z: vanD / 2 - 0.5 },
+                { x: vanW / 2 + 0.1, z: -(vanD / 2 - 0.5) },
+                { x: -(vanW / 2 + 0.1), z: -(vanD / 2 - 0.5) }
+            ];
+            
+            wheelPositions.forEach(pos => {
+                const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(pos.x, -0.8, pos.z);
+                vanGroup.add(wheel);
+            });
+            
+            vanMesh = vanGroup;
+            vanMesh.position.set(LANE_POSITIONS[vanLaneIndex], vanH / 2 - 1.0, 0); 
+            scene.add(vanMesh);
+            
+            const vanW_hit = vanW, vanH_hit = vanH, vanD_hit = vanD;
+            vanHitBox = new THREE.Box3().setFromCenterAndSize(vanMesh.position, new THREE.Vector3(vanW_hit, vanH_hit, vanD_hit));
+        }
+        
+        /** Creates a cartoon car mesh (Sedan or SUV/Truck) */
+        function createDetailedCar() {
+            const carGroup = new THREE.Group();
+            // Assign random color upon creation
+            const color = new THREE.Color(`hsl(${Math.floor(Math.random() * 360)}, 70%, 50%)`);
+            const material = new THREE.MeshLambertMaterial({ color: color });
+            const darkMaterial = new THREE.MeshLambertMaterial({ color: 0x111111 });
+
+            const isSedan = Math.random() < 0.5;
+            let bodyW, bodyH, bodyD, cabinH;
+            
+            if (isSedan) {
+                // Type 1: Sedan
+                bodyW = 1.3; bodyH = 0.6; bodyD = 2.8; cabinH = 0.8;
+                const bodyGeo = new THREE.BoxGeometry(bodyW, bodyH, bodyD);
+                const bodyMesh = new THREE.Mesh(bodyGeo, material);
+                bodyMesh.position.set(0, 0.2, 0);
+                carGroup.add(bodyMesh);
+
+                const cabinD = 1.5;
+                const cabinGeo = new THREE.BoxGeometry(bodyW * 0.9, cabinH, cabinD);
+                const cabinMesh = new THREE.Mesh(cabinGeo, darkMaterial);
+                cabinMesh.position.set(0, bodyH + cabinH / 2 - 0.1, 0);
+                carGroup.add(cabinMesh);
+
+                carGroup.userData.dimensions = { w: bodyW, h: bodyH + cabinH, d: bodyD };
+
+            } else {
+                // Type 2: SUV/Truck/Bus Style
+                bodyW = 1.5; bodyH = 1.5; bodyD = 3.0;
+                const bodyGeo = new THREE.BoxGeometry(bodyW, bodyH, bodyD);
+                const bodyMesh = new THREE.Mesh(bodyGeo, material);
+                bodyMesh.position.set(0, bodyH / 2, 0);
+                carGroup.add(bodyMesh);
+                
+                const windowGeo = new THREE.BoxGeometry(bodyW + 0.01, 0.4, bodyD - 0.1);
+                const windowMesh = new THREE.Mesh(windowGeo, darkMaterial);
+                windowMesh.position.set(0, bodyH / 2 + 0.3, 0);
+                carGroup.add(windowMesh);
+
+                carGroup.userData.dimensions = { w: bodyW, h: bodyH, d: bodyD };
+            }
+            
+            // Wheels
+            const wheelGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.4, 8);
+            const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+            const wheelPositions = [
+                { x: carGroup.userData.dimensions.w / 2 + 0.1, z: carGroup.userData.dimensions.d / 2 - 0.4 },
+                { x: -(carGroup.userData.dimensions.w / 2 + 0.1), z: carGroup.userData.dimensions.d / 2 - 0.4 },
+                { x: carGroup.userData.dimensions.w / 2 + 0.1, z: -(carGroup.userData.dimensions.d / 2 - 0.4) },
+                { x: -(carGroup.userData.dimensions.w / 2 + 0.1), z: -(carGroup.userData.dimensions.d / 2 - 0.4) }
+            ];
+            
+            wheelPositions.forEach(pos => {
+                const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(pos.x, -0.4, pos.z);
+                carGroup.add(wheel);
+            });
+            
+            carGroup.userData.speed = gameSpeed * (1.0 + Math.random() * 0.5); // Assign speed relative to game speed
+            carGroup.userData.hitBox = new THREE.Box3();
+
+            return carGroup;
+        }
+
+        /** Creates the helicopter model */
+        function createHelicopter() {
+            const heliGroup = new THREE.Group();
+            const bodyMat = new THREE.MeshLambertMaterial({ color: 0x1a73e8 }); 
+            const darkMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
+
+            const bodyGeo = new THREE.BoxGeometry(0.5, 0.8, 3.0);
+            const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+            heliGroup.add(bodyMesh);
+
+            const tailGeo = new THREE.BoxGeometry(0.2, 0.2, 1.5);
+            const tailMesh = new THREE.Mesh(tailGeo, bodyMat);
+            tailMesh.position.set(0, 0.3, -2.2);
+            heliGroup.add(tailMesh);
+
+            const rotorGeo = new THREE.BoxGeometry(0.1, 0.05, 4.0);
+            const rotorMesh = new THREE.Mesh(rotorGeo, darkMat);
+            rotorMesh.name = 'Rotor';
+            rotorMesh.position.set(0, 0.5, 0);
+            heliGroup.add(rotorMesh);
+
+            heliGroup.position.set(10, 15, -ROAD_DEPTH / 2);
+            scene.add(heliGroup);
+            return heliGroup;
+        }
+
+        /** Spawns traffic cars periodically. */
+        function spawnTraffic(timestamp) {
+            if (timestamp - lastTrafficSpawnTime > trafficSpawnInterval) {
+                const lane = Math.floor(Math.random() * NUM_LANES);
+                
+                const closestCarInLane = traffic.find(car => 
+                    Math.abs(car.position.x - LANE_POSITIONS[lane]) < 0.1 && car.position.z < -40
+                );
+
+                if (!closestCarInLane || closestCarInLane.position.z > -50) {
+                    const newCar = createDetailedCar();
+                    
+                    newCar.position.set(LANE_POSITIONS[lane], -1.0, -100); 
+                    
+                    scene.add(newCar);
+                    traffic.push(newCar);
+                    lastTrafficSpawnTime = timestamp;
+
+                    trafficSpawnInterval = Math.max(300, 1000 - score * 2); 
+                }
+            }
+        }
+
+        /** Creates the city road and scrolling lane lines. */
+        function createRoad() {
+            // Road Mesh
+            const roadGeo = new THREE.BoxGeometry(NUM_LANES * LANE_WIDTH + 1, 0.1, ROAD_DEPTH * 2);
+            const roadMat = new THREE.MeshLambertMaterial({ color: 0x4a4a4a });
+            const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+            roadMesh.position.y = -1.5;
+            roadMesh.position.z = -ROAD_DEPTH / 2;
+            scene.add(roadMesh);
+
+            // Lane markers
+            const lineGeo = new THREE.BoxGeometry(0.1, 0.05, 1);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            
+            for (let i = 1; i < NUM_LANES; i++) {
+                const lineX = LANE_POSITIONS[i] - (LANE_WIDTH / 2);
+                for (let j = 0; j < ROAD_LINE_COUNT; j++) {
+                    const line = new THREE.Mesh(lineGeo, lineMat);
+                    line.position.set(lineX, -1.45, -j * LINE_SPACING); 
+                    scene.add(line);
+                    roadLines.push(line);
+                }
+            }
+
+            // Simple City Buildings (side environment)
+            const windowMaterial = new THREE.MeshLambertMaterial({ color: 0x87ceeb }); 
+            const roofMaterial = new THREE.MeshLambertMaterial({ color: 0x8b4513 }); 
+            const colors = [0xAAAAAA, 0xCCCCCC, 0x999999, 0x666666]; 
+
+            for (let i = 0; i < 30; i++) {
+                const height = Math.random() * 15 + 5; 
+                const depth = Math.random() * 5 + 3;
+                const width = Math.random() * 3 + 2;
+                const buildingColor = colors[Math.floor(Math.random() * colors.length)];
+                
+                const buildingGroup = new THREE.Group();
+                const buildingMat = new THREE.MeshLambertMaterial({ color: buildingColor });
+
+                // 1. Main Body
+                const bodyGeo = new THREE.BoxGeometry(width, height, depth);
+                const bodyMesh = new THREE.Mesh(bodyGeo, buildingMat);
+                bodyMesh.position.set(0, height / 2, 0);
+                buildingGroup.add(bodyMesh);
+
+                // 2. Windows 
+                const windowStripGeo = new THREE.BoxGeometry(width + 0.01, 0.5, 0.1);
+                for (let h = 2; h < height - 1; h += 3) {
+                    const windowStrip = new THREE.Mesh(windowStripGeo, windowMaterial);
+                    windowStrip.position.set(0, h, depth / 2 + 0.05); 
+                    buildingGroup.add(windowStrip.clone());
+                    windowStrip.position.set(0, h, -(depth / 2 + 0.05)); 
+                    buildingGroup.add(windowStrip);
+                }
+                
+                // 3. Roof
+                const roofGeo = new THREE.BoxGeometry(width + 0.5, 0.2, depth + 0.5);
+                const roofMesh = new THREE.Mesh(roofGeo, roofMaterial);
+                roofMesh.position.set(0, height + 0.1, 0);
+                buildingGroup.add(roofMesh);
+
+                // Placement logic
+                const zPos = Math.random() * ROAD_DEPTH * 2 - ROAD_DEPTH;
+                
+                const leftBuilding = buildingGroup.clone();
+                leftBuilding.position.set(-(NUM_LANES * LANE_WIDTH / 2) - 5 - width / 2, -1.5, zPos);
+                scene.add(leftBuilding);
+                
+                buildingGroup.position.set((NUM_LANES * LANE_WIDTH / 2) + 5 + width / 2, -1.5, zPos);
+                scene.add(buildingGroup);
+            }
+            
+            helicopterMesh = createHelicopter();
+        }
+
+        /** Moves traffic and checks for collisions. */
+        function updateGameLogic() {
+            // 1. Update van position (smooth X movement)
+            const targetX = LANE_POSITIONS[vanLaneIndex];
+            vanMesh.position.x += (targetX - vanMesh.position.x) * 0.15;
+            
+            // 2. Update van hit box
+            const vanW = 1.5, vanH = 2.0, vanD = 3.5;
+            vanHitBox.setFromCenterAndSize(vanMesh.position, new THREE.Vector3(vanW, vanH, vanD));
+
+            // 3. Scroll Lane Markers
+            const scrollSpeed = gameSpeed * 1.5; 
+
+            roadLines.forEach(line => {
+                line.position.z += scrollSpeed;
+                if (line.position.z > camera.position.z) { 
+                    line.position.z -= ROAD_LINE_COUNT * LINE_SPACING; 
+                }
+            });
+
+            // 4. Update Helicopter (Fly and rotate rotor)
+            if (helicopterMesh) {
+                helicopterMesh.position.z += scrollSpeed * 0.5; 
+                if (helicopterMesh.position.z > camera.position.z + 10) {
+                     helicopterMesh.position.z = -ROAD_DEPTH;
+                }
+                
+                const rotor = helicopterMesh.getObjectByName('Rotor');
+                if (rotor) {
+                    rotor.rotation.y += 0.5; 
+                }
+            }
+
+
+            const newTraffic = [];
+            let scoreIncreased = false;
+            for (let i = 0; i < traffic.length; i++) {
+                const car = traffic[i];
+                
+                car.position.z += car.userData.speed; 
+                
+                // Ensure dimensions exist before setting hitbox
+                if (car.userData.dimensions) {
+                    const { w, h, d } = car.userData.dimensions;
+                    car.userData.hitBox.setFromCenterAndSize(car.position, new THREE.Vector3(w, h, d));
+                }
+                
+                // 1. Collision Check
+                if (vanHitBox.intersectsBox(car.userData.hitBox)) {
+                    isGameOver = true;
+                    showGameOver();
+                    return;
+                }
+
+                // 2. Off-screen check
+                if (car.position.z < 10) {
+                    newTraffic.push(car);
+                } else {
+                    scene.remove(car);
+                    score += 10; 
+                    scoreIncreased = true;
+                }
+            }
+            traffic = newTraffic;
+
+            // 3. Increase base speed and update jingle tempo
+            if (scoreIncreased) {
+                 gameSpeed = Math.min(2.0, gameSpeed + 0.005); 
+                 if (audioInitialized) {
+                    Tone.Transport.bpm.value = 120 * gameSpeed / 0.5;
+                }
+            }
+        }
+        
+        /** Shows the game over modal */
+        function showGameOver() {
+            isPaused = true; 
+            pauseButton.textContent = "|| Pause";
+            stopJingle();
+            playCrashSfx(); 
+            
+            gameOverModal.style.display = 'flex';
+            finalScore.textContent = score;
+            cancelAnimationFrame(animationFrameId);
+        }
+
+        /** The main Three.js animation loop */
+        function animate(timestamp) {
+            if (isGameOver || isPaused) return; 
+            
+            animationFrameId = requestAnimationFrame(animate);
+
+            spawnTraffic(timestamp);
+            updateGameLogic();
+            
+            renderer.render(scene, camera);
+            
+            scoreDisplay.textContent = score;
+            speedDisplay.textContent = gameSpeed.toFixed(2);
+        }
+        
+        /** Handles lane change input */
+        function changeLane(direction) {
+            if (isGameOver || isPaused) return;
+            
+            const originalIndex = vanLaneIndex;
+
+            if (direction === 'left') {
+                vanLaneIndex = Math.max(0, vanLaneIndex - 1);
+            } else if (direction === 'right') {
+                vanLaneIndex = Math.min(NUM_LANES - 1, vanLaneIndex + 1);
+            }
+            
+            if (vanLaneIndex !== originalIndex) {
+                playLaneChangeSfx(); 
+            }
+        }
+
+        /** Attach keyboard and touch event listeners */
+        function setupEventListeners() {
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowLeft') { changeLane('left'); }
+                if (e.key === 'ArrowRight') { changeLane('right'); }
+                if (e.key === ' ' || e.key === 'p' || e.key === 'P') { 
+                    if (!isGameOver && readyModal.style.display !== 'flex') { 
+                        togglePause();
+                    }
+                }
+            });
+
+            leftButton.addEventListener('click', () => changeLane('left'));
+            rightButton.addEventListener('click', () => changeLane('right'));
+            
+            leftButton.addEventListener('touchstart', (e) => { 
+                e.preventDefault(); 
+                changeLane('left'); 
+            });
+            rightButton.addEventListener('touchstart', (e) => { 
+                e.preventDefault(); 
+                changeLane('right'); 
+            });
+
+            window.addEventListener('resize', handleResize);
+            document.addEventListener('fullscreenchange', handleResize);
+            document.addEventListener('webkitfullscreenchange', handleResize);
+            document.addEventListener('mozfullscreenchange', handleResize);
+            document.addEventListener('msfullscreenchange', handleResize);
+        }
+        
+        /** Core logic to reset state and setup the 3D scene */
+        function resetAndSetupGame() {
+            if (animationFrameId) { cancelAnimationFrame(animationFrameId); }
+
+            if (scene) {
+                while(scene.children.length > 0){ scene.remove(scene.children[0]); }
+            }
+            traffic = [];
+            roadLines = []; 
+            
+            isGameOver = false;
+            score = 0;
+            gameSpeed = 0.5;
+            vanLaneIndex = 1;
+            lastTrafficSpawnTime = 0;
+            trafficSpawnInterval = 1000;
+
+            // CRITICAL CHECK: Ensure Three.js initialized successfully
+            if (initThree()) {
+                createRoad();
+                createVan();
+                
+                gameOverModal.style.display = 'none';
+
+                isPaused = false; 
+                pauseButton.textContent = "|| Pause";
+                
+                animate(performance.now());
+                startJingle();
+                
+                console.log("Game successfully started.");
+                return true;
+            } else {
+                console.error("Game failed to start due to Three.js initialization failure.");
+                readyModal.style.display = 'flex';
+                // Show a user-friendly error
+                readyModal.querySelector('.modal-content p').textContent = "Failed to load the 3D game. Please try refreshing.";
+                return false;
+            }
+        }
+
+        /** Starts the game for the first time (called by Ready button) */
+        window.startInitialGame = function() {
+            initAudio();
+            readyModal.style.display = 'none';
+            resetAndSetupGame();
+        }
+
+
+        /** Resets and starts the game (called by Restart button) */
+        window.startGame = resetAndSetupGame;
+        
+        /** Show initial ready screen on load */
+        window.onload = () => {
+            setupEventListeners(); 
+            readyModal.style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
